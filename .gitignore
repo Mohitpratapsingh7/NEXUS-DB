@@ -1,0 +1,13 @@
+﻿target/
+data/
+docker-data-backup/
+docker-persistent-data/
+*.log
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+
+data/
+target/
