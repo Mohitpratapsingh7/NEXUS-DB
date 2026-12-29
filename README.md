@@ -35,7 +35,7 @@ mvn compile
 mvn test
 
 ## Dashboard
-http://localhost:8090
+[🌐 Open Live NEXUS DB Dashboard](https://nexus-db-2b9u.onrender.com)
 
 ## Author
 Mohit Pratap Singh
