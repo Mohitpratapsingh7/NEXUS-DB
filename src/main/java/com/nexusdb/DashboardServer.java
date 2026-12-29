@@ -660,7 +660,7 @@ public class DashboardServer implements AutoCloseable {
                             font-size: 10px;
                         }
 
-                        .nav-item, .panel, .query-section {
+                        .nav-item, .panel, .query-section, .extra-section {
                             scroll-margin-top: 22px;
                         }
 
@@ -882,6 +882,77 @@ public class DashboardServer implements AutoCloseable {
                             .query-actions { align-items: flex-start; flex-direction: column; }
                         }
 
+
+                        /* SHARD EXPLORER AND FAULT MONITOR */
+                        .extra-section {
+                            margin-top: 38px;
+                            scroll-margin-top: 22px;
+                        }
+                        .shard-grid, .fault-grid {
+                            display: grid;
+                            grid-template-columns: repeat(3, minmax(0, 1fr));
+                            gap: 14px;
+                        }
+                        .shard-card, .fault-card {
+                            padding: 18px;
+                            background: linear-gradient(145deg, #14243a, #0e192a);
+                            border: 1px solid var(--border);
+                            border-radius: 13px;
+                        }
+                        .shard-card h3, .fault-card h3 {
+                            margin: 0 0 10px;
+                            font-size: 14px;
+                        }
+                        .shard-card p, .fault-card p {
+                            margin: 0;
+                            color: var(--muted);
+                            font-size: 11px;
+                            line-height: 1.7;
+                        }
+                        .shard-tag {
+                            display: inline-block;
+                            margin-top: 13px;
+                            padding: 6px 9px;
+                            border-radius: 7px;
+                            color: var(--green);
+                            background: #30d69a12;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+                        .monitor-value {
+                            margin: 8px 0;
+                            font-size: 20px;
+                            font-weight: 800;
+                            overflow-wrap: anywhere;
+                        }
+                        .monitor-note {
+                            margin-top: 15px;
+                            padding: 13px 15px;
+                            color: #b9c8dc;
+                            background: #38d9ff0b;
+                            border: 1px solid #38d9ff25;
+                            border-radius: 10px;
+                            font-size: 11px;
+                            line-height: 1.7;
+                        }
+                        .node-card { cursor: pointer; }
+                        .node-card:focus, .node-card:hover {
+                            outline: 1px solid var(--cyan);
+                            transform: translateY(-2px);
+                        }
+                        #nodeDetails {
+                            margin-top: 14px;
+                            padding: 13px 15px;
+                            border: 1px solid var(--border);
+                            border-radius: 10px;
+                            color: var(--muted);
+                            font-size: 11px;
+                            line-height: 1.7;
+                        }
+                        @media(max-width:850px) {
+                            .shard-grid, .fault-grid { grid-template-columns: 1fr; }
+                        }
+
                     </style>
 
                 </head>
@@ -932,6 +1003,16 @@ public class DashboardServer implements AutoCloseable {
                         <a class="nav-item" href="#raft-consensus">
                             <span class="nav-icon">◉</span>
                             Raft Consensus
+                        </a>
+
+                        <a class="nav-item" href="#shard-explorer">
+                            <span class="nav-icon">▤</span>
+                            Shard Explorer
+                        </a>
+
+                        <a class="nav-item" href="#fault-monitor">
+                            <span class="nav-icon">♥</span>
+                            Fault Tolerance
                         </a>
 
                         <div class="sidebar-bottom">
@@ -1074,6 +1155,7 @@ public class DashboardServer implements AutoCloseable {
                                         Loading cluster nodes...
                                     </div>
                                 </div>
+                                <div id="nodeDetails">Select a node card to inspect its reported role and leader information.</div>
 
                             </div>
 
@@ -1220,6 +1302,65 @@ public class DashboardServer implements AutoCloseable {
                                 <div class="detail-note">
                                     <strong>Implementation note:</strong> NEXUS DB currently uses replicated local sharding: the same three logical shard datasets are present on all three Raft nodes. This dashboard section describes the configured design; run <strong>ReplicationVerifier</strong> to perform the actual data-copy verification. It does not represent independent shard ownership or automatic rebalancing.
                                 </div>
+                            </div>
+                        </section>
+
+                        <!-- SHARD EXPLORER -->
+                        <section class="extra-section" id="shard-explorer">
+                            <div class="section-title">
+                                <h2>Shard Explorer</h2>
+                                <span>Configured logical shard layout</span>
+                            </div>
+                            <div class="panel">
+                                <div class="shard-grid">
+                                    <div class="shard-card">
+                                        <h3 class="cyan">shard-0</h3>
+                                        <p>Logical partition managed by the sharding layer.</p>
+                                        <span class="shard-tag">REPLICATED ON 3 NODES</span>
+                                    </div>
+                                    <div class="shard-card">
+                                        <h3 class="green">shard-1</h3>
+                                        <p>Logical partition managed by the sharding layer.</p>
+                                        <span class="shard-tag">REPLICATED ON 3 NODES</span>
+                                    </div>
+                                    <div class="shard-card">
+                                        <h3 class="purple">shard-2</h3>
+                                        <p>Logical partition managed by the sharding layer.</p>
+                                        <span class="shard-tag">REPLICATED ON 3 NODES</span>
+                                    </div>
+                                </div>
+                                <div class="monitor-note">
+                                    This view shows the configured logical shard layout, not per-shard ownership or independently measured replica health. Use the Query Engine's <strong>SCAN</strong> command to inspect records returned by the current query engine.
+                                    <button class="command-btn" style="margin-left:10px" onclick="setQuery('SCAN'); location.hash='#query-console';">RUN SCAN</button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- FAULT TOLERANCE MONITOR -->
+                        <section class="extra-section" id="fault-monitor">
+                            <div class="section-title">
+                                <h2>Fault Tolerance Monitor</h2>
+                                <span>Live quorum indicators from cluster status API</span>
+                            </div>
+                            <div class="panel">
+                                <div class="fault-grid">
+                                    <div class="fault-card">
+                                        <h3>Quorum</h3>
+                                        <div class="monitor-value cyan" id="faultQuorum">Checking...</div>
+                                        <p>Majority required for a 3-node Raft group: 2 nodes.</p>
+                                    </div>
+                                    <div class="fault-card">
+                                        <h3>Active Members</h3>
+                                        <div class="monitor-value green" id="faultActive">-- / --</div>
+                                        <p>Reported active-node count from the cluster API.</p>
+                                    </div>
+                                    <div class="fault-card">
+                                        <h3>Current Leader</h3>
+                                        <div class="monitor-value purple" id="faultLeader">--</div>
+                                        <p>Leader reported by the current cluster API.</p>
+                                    </div>
+                                </div>
+                                <div class="monitor-note" id="faultExplanation">Waiting for cluster status data...</div>
                             </div>
                         </section>
 
@@ -1453,7 +1594,14 @@ public class DashboardServer implements AutoCloseable {
                     const executeBtn =
                         document.getElementById("executeBtn");
 
-                    const queryHistory = [];
+                    let queryHistory = [];
+                    try {
+                        queryHistory = JSON.parse(localStorage.getItem("nexusQueryHistory") || "[]");
+                        if (!Array.isArray(queryHistory)) queryHistory = [];
+                    } catch (historyError) {
+                        queryHistory = [];
+                    }
+                    renderHistory();
 
                     function setQuery(command) {
 
@@ -1533,6 +1681,11 @@ public class DashboardServer implements AutoCloseable {
 
                             if (queryHistory.length > 8) {
                                 queryHistory.pop();
+                            }
+                            try {
+                                localStorage.setItem("nexusQueryHistory", JSON.stringify(queryHistory));
+                            } catch (storageError) {
+                                console.warn("Unable to persist query history:", storageError);
                             }
 
                             renderHistory();
@@ -1655,6 +1808,26 @@ public class DashboardServer implements AutoCloseable {
                             isLeader ? "RAFT LEADER" : "FOLLOWER";
 
                         card.append(icon, name, role, badge);
+                        card.tabIndex = 0;
+                        card.setAttribute("role", "button");
+                        card.setAttribute("aria-label", "Show details for " + (node.nodeId || "node"));
+                        const showDetails = () => {
+                            const details = document.getElementById("nodeDetails");
+                            if (details) {
+                                details.textContent = (node.nodeId || "Unknown node") +
+                                    " · Role: " + (node.role || "UNKNOWN") +
+                                    " · Reported leader: " + (node.leader || "Unknown") +
+                                    " · API ready flag: " + (node.ready === true ? "true" : node.ready === false ? "false" : "not reported") +
+                                    ". The ready flag is reported by the existing API and is not a generic follower health check.";
+                            }
+                        };
+                        card.addEventListener("click", showDetails);
+                        card.addEventListener("keydown", event => {
+                            if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                showDetails();
+                            }
+                        });
 
                         return card;
                     }
@@ -1719,6 +1892,25 @@ public class DashboardServer implements AutoCloseable {
                                 new Date().toLocaleTimeString();
 
                             const nodes = data.nodes || [];
+
+                            const activeCount = Number(data.activeNodes ?? 0);
+                            const totalCount = Number(data.totalNodes ?? nodes.length ?? 3);
+                            const quorumAvailable = activeCount >= 2 && Boolean(data.leader);
+                            const faultQuorum = document.getElementById("faultQuorum");
+                            const faultActive = document.getElementById("faultActive");
+                            const faultLeader = document.getElementById("faultLeader");
+                            const faultExplanation = document.getElementById("faultExplanation");
+                            if (faultQuorum) {
+                                faultQuorum.textContent = quorumAvailable ? "MAJORITY AVAILABLE" : "NO QUORUM";
+                                faultQuorum.style.color = quorumAvailable ? "var(--green)" : "var(--red)";
+                            }
+                            if (faultActive) faultActive.textContent = activeCount + " / " + totalCount;
+                            if (faultLeader) faultLeader.textContent = data.leader || "Unknown";
+                            if (faultExplanation) {
+                                faultExplanation.textContent = quorumAvailable
+                                    ? "The API reports a leader and at least two active members. This indicates a majority is available; it does not independently verify every replication or storage operation."
+                                    : "The API does not currently report both a leader and a majority of active members. Check node processes and Raft communication.";
+                            }
 
                             document.getElementById("nodeCount").textContent =
                                 nodes.length + " NODES";
