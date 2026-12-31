@@ -40,16 +40,12 @@ public class ShardedStorageEngine implements AutoCloseable {
         int shardId = shardManager.getShardId(key);
 
         shards.get(shardId).put(key, value);
-
-        System.out.println("Data stored in shard-" + shardId);
     }
 
     public String get(String key)
             throws RocksDBException {
 
         int shardId = shardManager.getShardId(key);
-
-        System.out.println("Reading from shard-" + shardId);
 
         return shards.get(shardId).get(key);
     }
@@ -60,19 +56,15 @@ public class ShardedStorageEngine implements AutoCloseable {
         int shardId = shardManager.getShardId(key);
 
         shards.get(shardId).delete(key);
-
-        System.out.println("Data deleted from shard-" + shardId);
     }
 
-    // SCAN ALL SHARDS
     public Map<String, String> scan() {
 
         Map<String, String> allRecords = new LinkedHashMap<>();
 
-        for (int i = 0; i < shards.size(); i++) {
+        for (StorageEngine shard : shards) {
 
-            Map<String, String> shardRecords =
-                    shards.get(i).scan();
+            Map<String, String> shardRecords = shard.scan();
 
             allRecords.putAll(shardRecords);
         }

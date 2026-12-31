@@ -9,10 +9,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import org.apache.ratis.client.RaftClient;
 import org.apache.ratis.conf.RaftProperties;
 import org.apache.ratis.protocol.Message;
+import org.apache.ratis.protocol.RaftClientReply;
 import org.apache.ratis.protocol.RaftGroup;
 import org.apache.ratis.protocol.RaftGroupId;
 import org.apache.ratis.protocol.RaftPeer;
@@ -31,7 +34,6 @@ public class NexusRaftClient implements AutoCloseable {
 
     public NexusRaftClient() throws IOException {
 
-        // Configure Raft properties
         RaftProperties properties = new RaftProperties();
 
         org.apache.ratis.RaftConfigKeys.Rpc.setType(
@@ -39,7 +41,6 @@ public class NexusRaftClient implements AutoCloseable {
                 SupportedRpcType.GRPC
         );
 
-        // Create Raft peers
         List<RaftPeer> peers = RaftConfig.CLUSTER_NODES
                 .stream()
                 .map(node -> RaftPeer.newBuilder()
@@ -48,22 +49,18 @@ public class NexusRaftClient implements AutoCloseable {
                         .build())
                 .toList();
 
-        // Convert UUID into 16 bytes
         UUID clusterUUID = UUID.fromString(RaftConfig.CLUSTER_ID);
 
         ByteBuffer buffer = ByteBuffer.allocate(16);
         buffer.putLong(clusterUUID.getMostSignificantBits());
         buffer.putLong(clusterUUID.getLeastSignificantBits());
 
-        // Create Raft Group ID
         RaftGroupId groupId = RaftGroupId.valueOf(
                 ByteString.copyFrom(buffer.array())
         );
 
-        // Create Raft Group
         RaftGroup group = RaftGroup.valueOf(groupId, peers);
 
-        // Create Raft Client
         client = RaftClient.newBuilder()
                 .setProperties(properties)
                 .setRaftGroup(group)
@@ -72,100 +69,65 @@ public class NexusRaftClient implements AutoCloseable {
         System.out.println("NEXUS DB Raft Client Connected!");
     }
 
-    // PUT operation
+    // ==========================================
+    // SYNCHRONOUS OPERATIONS
+    // Existing methods preserved
+    // ==========================================
+
     public String put(String key, String value) throws IOException {
 
-        String command = "PUT|" + encode(key) + "|" + encode(value);
-
-        Message message = Message.valueOf(
-                ByteString.copyFromUtf8(command)
+        Message message = createMessage(
+                "PUT|" + encode(key) + "|" + encode(value)
         );
 
-        var reply = client.io().send(message);
-
-        if (!reply.isSuccess()) {
-            throw new IOException("PUT failed: " + reply);
-        }
-
-        return reply.getMessage().getContent().toStringUtf8();
+        return extractResult(client.io().send(message), "PUT");
     }
 
-    // GET operation
     public String get(String key) throws IOException {
 
-        String command = "GET|" + encode(key);
-
-        Message message = Message.valueOf(
-                ByteString.copyFromUtf8(command)
+        Message message = createMessage(
+                "GET|" + encode(key)
         );
 
-        var reply = client.io().sendReadOnly(message);
-
-        if (!reply.isSuccess()) {
-            throw new IOException("GET failed: " + reply);
-        }
-
-        return reply.getMessage().getContent().toStringUtf8();
+        return extractResult(
+                client.io().sendReadOnly(message),
+                "GET"
+        );
     }
 
-    // DELETE operation
     public String delete(String key) throws IOException {
 
-        String command = "DELETE|" + encode(key);
-
-        Message message = Message.valueOf(
-                ByteString.copyFromUtf8(command)
+        Message message = createMessage(
+                "DELETE|" + encode(key)
         );
 
-        var reply = client.io().send(message);
-
-        if (!reply.isSuccess()) {
-            throw new IOException("DELETE failed: " + reply);
-        }
-
-        return reply.getMessage().getContent().toStringUtf8();
+        return extractResult(client.io().send(message), "DELETE");
     }
 
-    // EXISTS operation
     public boolean exists(String key) throws IOException {
 
-        String command = "EXISTS|" + encode(key);
-
-        Message message = Message.valueOf(
-                ByteString.copyFromUtf8(command)
+        Message message = createMessage(
+                "EXISTS|" + encode(key)
         );
 
-        var reply = client.io().sendReadOnly(message);
-
-        if (!reply.isSuccess()) {
-            throw new IOException("EXISTS failed: " + reply);
-        }
-
-        String result = reply.getMessage()
-                .getContent()
-                .toStringUtf8();
+        String result = extractResult(
+                client.io().sendReadOnly(message),
+                "EXISTS"
+        );
 
         return Boolean.parseBoolean(result);
     }
 
-    // SCAN operation
     public Map<String, String> scan() throws IOException {
 
         Map<String, String> records = new LinkedHashMap<>();
 
-        Message message = Message.valueOf(
-                ByteString.copyFromUtf8("SCAN")
+        Message message = createMessage("SCAN");
+
+        String result = extractResult(
+                client.io().sendReadOnly(message),
+                "SCAN"
         );
-
-        var reply = client.io().sendReadOnly(message);
-
-        if (!reply.isSuccess()) {
-            throw new IOException("SCAN failed: " + reply);
-        }
-
-        String result = reply.getMessage()
-                .getContent()
-                .toStringUtf8();
 
         if (result.isBlank()) {
             return records;
@@ -182,19 +144,178 @@ public class NexusRaftClient implements AutoCloseable {
             String[] parts = row.split("\\|", 2);
 
             if (parts.length != 2) {
-                throw new IOException("Invalid SCAN response: " + row);
+                throw new IOException(
+                        "Invalid SCAN response: " + row
+                );
             }
 
-            String key = decode(parts[0]);
-            String value = decode(parts[1]);
-
-            records.put(key, value);
+            records.put(
+                    decode(parts[0]),
+                    decode(parts[1])
+            );
         }
 
         return records;
     }
 
-    // Encode data
+    // ==========================================
+    // ASYNCHRONOUS OPERATIONS
+    // ==========================================
+
+    public CompletableFuture<String> putAsync(
+            String key,
+            String value
+    ) {
+
+        Message message = createMessage(
+                "PUT|" + encode(key) + "|" + encode(value)
+        );
+
+        return sendAsync(message, "PUT");
+    }
+
+    public CompletableFuture<String> getAsync(String key) {
+
+        Message message = createMessage(
+                "GET|" + encode(key)
+        );
+
+        return sendReadOnlyAsync(message, "GET");
+    }
+
+    public CompletableFuture<String> deleteAsync(String key) {
+
+        Message message = createMessage(
+                "DELETE|" + encode(key)
+        );
+
+        return sendAsync(message, "DELETE");
+    }
+
+    public CompletableFuture<Boolean> existsAsync(String key) {
+
+        Message message = createMessage(
+                "EXISTS|" + encode(key)
+        );
+
+        return sendReadOnlyAsync(message, "EXISTS")
+                .thenApply(Boolean::parseBoolean);
+    }
+
+    public CompletableFuture<Map<String, String>> scanAsync() {
+
+        Message message = createMessage("SCAN");
+
+        return sendReadOnlyAsync(message, "SCAN")
+                .thenApply(this::parseScanResult);
+    }
+
+    // ==========================================
+    // ASYNC HELPERS
+    // ==========================================
+
+    private CompletableFuture<String> sendAsync(
+            Message message,
+            String operation
+    ) {
+
+        return client.async()
+                .send(message)
+                .thenApply(reply ->
+                        extractAsyncResult(reply, operation)
+                );
+    }
+
+    private CompletableFuture<String> sendReadOnlyAsync(
+            Message message,
+            String operation
+    ) {
+
+        return client.async()
+                .sendReadOnly(message)
+                .thenApply(reply ->
+                        extractAsyncResult(reply, operation)
+                );
+    }
+
+    private String extractAsyncResult(
+            RaftClientReply reply,
+            String operation
+    ) {
+
+        if (!reply.isSuccess()) {
+            throw new CompletionException(
+                    new IOException(
+                            operation + " failed: " + reply
+                    )
+            );
+        }
+
+        return reply.getMessage()
+                .getContent()
+                .toStringUtf8();
+    }
+
+    private Map<String, String> parseScanResult(String result) {
+
+        Map<String, String> records = new LinkedHashMap<>();
+
+        if (result.isBlank()) {
+            return records;
+        }
+
+        for (String row : result.split("\n")) {
+
+            if (row.isBlank()) {
+                continue;
+            }
+
+            String[] parts = row.split("\\|", 2);
+
+            if (parts.length != 2) {
+                throw new CompletionException(
+                        new IOException(
+                                "Invalid SCAN response: " + row
+                        )
+                );
+            }
+
+            records.put(
+                    decode(parts[0]),
+                    decode(parts[1])
+            );
+        }
+
+        return records;
+    }
+
+    // ==========================================
+    // COMMON HELPERS
+    // ==========================================
+
+    private Message createMessage(String command) {
+
+        return Message.valueOf(
+                ByteString.copyFromUtf8(command)
+        );
+    }
+
+    private String extractResult(
+            RaftClientReply reply,
+            String operation
+    ) throws IOException {
+
+        if (!reply.isSuccess()) {
+            throw new IOException(
+                    operation + " failed: " + reply
+            );
+        }
+
+        return reply.getMessage()
+                .getContent()
+                .toStringUtf8();
+    }
+
     private String encode(String data) {
 
         return encoder.encodeToString(
@@ -202,7 +323,6 @@ public class NexusRaftClient implements AutoCloseable {
         );
     }
 
-    // Decode data
     private String decode(String data) {
 
         return new String(
@@ -211,12 +331,17 @@ public class NexusRaftClient implements AutoCloseable {
         );
     }
 
-    // Close client
+    // ==========================================
+    // CLOSE CLIENT
+    // ==========================================
+
     @Override
     public void close() throws IOException {
 
         client.close();
 
-        System.out.println("NEXUS DB Raft Client Closed!");
+        System.out.println(
+                "NEXUS DB Raft Client Closed!"
+        );
     }
 }

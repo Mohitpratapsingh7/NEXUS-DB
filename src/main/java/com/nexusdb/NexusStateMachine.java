@@ -1,4 +1,3 @@
-
 package com.nexusdb;
 
 import java.io.IOException;
@@ -42,7 +41,6 @@ public class NexusStateMachine extends BaseStateMachine {
         );
     }
 
-    // WRITE OPERATIONS: PUT and DELETE
     @Override
     public CompletableFuture<Message> applyTransaction(
             TransactionContext trx) {
@@ -114,7 +112,6 @@ public class NexusStateMachine extends BaseStateMachine {
         }
     }
 
-    // READ OPERATIONS: GET, EXISTS and SCAN
     @Override
     public CompletableFuture<Message> query(Message request) {
 
@@ -139,18 +136,11 @@ public class NexusStateMachine extends BaseStateMachine {
 
                     String key = decode(parts[1]);
 
-                    int shardId = storage.getShardId(key);
-
                     String value = storage.get(key);
 
                     result = value == null
                             ? "NOT_FOUND"
                             : value;
-
-                    System.out.println(
-                            "GET Key: " + key
-                            + " | Reading from shard-" + shardId
-                    );
                 }
 
                 case "EXISTS" -> {
@@ -176,24 +166,16 @@ public class NexusStateMachine extends BaseStateMachine {
                         );
                     }
 
-                    Map<String, String> records =
-                            storage.scan();
+                    Map<String, String> records = storage.scan();
 
-                    StringBuilder output =
-                            new StringBuilder();
+                    StringBuilder output = new StringBuilder();
 
                     for (Map.Entry<String, String> entry
                             : records.entrySet()) {
 
-                        String encodedKey =
-                                encode(entry.getKey());
-
-                        String encodedValue =
-                                encode(entry.getValue());
-
-                        output.append(encodedKey)
+                        output.append(encode(entry.getKey()))
                                 .append("|")
-                                .append(encodedValue)
+                                .append(encode(entry.getValue()))
                                 .append("\n");
                     }
 

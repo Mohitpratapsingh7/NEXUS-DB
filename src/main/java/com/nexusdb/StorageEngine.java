@@ -37,22 +37,16 @@ public class StorageEngine implements AutoCloseable {
                     "Unable to create database directory: " + e.getMessage()
             );
         }
-
-        System.out.println("NEXUS DB Storage Engine Started!");
     }
 
-    // PUT operation
     public void put(String key, String value) throws RocksDBException {
 
         database.put(
                 key.getBytes(StandardCharsets.UTF_8),
                 value.getBytes(StandardCharsets.UTF_8)
         );
-
-        System.out.println("Data saved: " + key);
     }
 
-    // GET operation
     public String get(String key) throws RocksDBException {
 
         byte[] value = database.get(
@@ -66,17 +60,13 @@ public class StorageEngine implements AutoCloseable {
         return new String(value, StandardCharsets.UTF_8);
     }
 
-    // DELETE operation
     public void delete(String key) throws RocksDBException {
 
         database.delete(
                 key.getBytes(StandardCharsets.UTF_8)
         );
-
-        System.out.println("Data deleted: " + key);
     }
 
-    // SCAN operation
     public Map<String, String> scan() {
 
         Map<String, String> records = new LinkedHashMap<>();
@@ -106,7 +96,6 @@ public class StorageEngine implements AutoCloseable {
         return records;
     }
 
-    // CLOSE STORAGE
     @Override
     public void close() {
 
