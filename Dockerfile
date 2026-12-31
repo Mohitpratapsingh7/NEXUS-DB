@@ -18,4 +18,4 @@ COPY --from=build /app/target/dependency ./target/dependency
 
 EXPOSE 6001 6002 6003 8090
 
-CMD ["java", "-cp", "target/classes:target/dependency/*", "com.nexusdb.RaftClusterManager"]
+CMD ["java", "-cp", "target/classes:target/dependency/*", "com.nexusdb.ClusterManager"]
