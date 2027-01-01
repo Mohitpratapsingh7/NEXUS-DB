@@ -2,6 +2,8 @@ package com.nexusdb;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Scanner;
+import java.util.concurrent.CountDownLatch;
 
 public class ClusterManager {
 
@@ -255,8 +257,25 @@ public class ClusterManager {
         );
 
         try {
+
             cluster.startCluster();
-            cluster.startControlConsole();
+
+            String renderPort = System.getenv("PORT");
+
+            if (renderPort == null || renderPort.isBlank()) {
+
+                cluster.startControlConsole();
+
+            } else {
+
+                System.out.println("Cloud server mode enabled.");
+                System.out.println("Interactive console disabled.");
+                System.out.println("Render PORT: " + renderPort);
+                System.out.println("NEXUS DB is running in cloud mode.");
+
+                // Keep the JVM alive on Render.
+                new CountDownLatch(1).await();
+            }
 
         } catch (Exception e) {
 
@@ -265,6 +284,7 @@ public class ClusterManager {
             );
 
             e.printStackTrace();
+
             cluster.stopCluster();
         }
     }
