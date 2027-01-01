@@ -93,6 +93,8 @@ public class RaftNodeServer implements AutoCloseable {
                 rocksDBDirectory.getAbsolutePath()
         );
 
+        System.out.println("[DEBUG] " + node.nodeId() + " - Before RaftServer build");
+
         this.server = RaftServer.newBuilder()
                 .setServerId(RaftPeerId.valueOf(node.nodeId()))
                 .setStateMachine(stateMachine)
@@ -100,6 +102,7 @@ public class RaftNodeServer implements AutoCloseable {
                 .setGroup(group)
                 .setOption(RaftStorage.StartupOption.RECOVER)
                 .build();
+        System.out.println("[DEBUG] " + node.nodeId() + " - After RaftServer build");
 
         System.out.println("Raft Node Configured: " + node.nodeId());
     }
@@ -118,7 +121,9 @@ public class RaftNodeServer implements AutoCloseable {
         }
 
         try {
+            System.out.println("[DEBUG] " + node.nodeId() + " - Before server.start()");
             server.start();
+            System.out.println("[DEBUG] " + node.nodeId() + " - After server.start()");
             started.set(true);
 
             System.out.println("Raft Server Started: " + node.nodeId());
